@@ -23,12 +23,12 @@ const STATIC_DATA = {
   ],
 
   banks: [
-    { name: 'بانک ملت', initial: 'م', color: 'bg-red-50 text-red-600' },
-    { name: 'بانک صادرات ایران', initial: 'ص', color: 'bg-blue-50 text-blue-600' },
-    { name: 'بانک ملی ایران', initial: 'ملی', color: 'bg-emerald-50 text-emerald-600' },
-    { name: 'بانک پارسیان', initial: 'پ', color: 'bg-purple-50 text-purple-600' },
-    { name: 'بانک سامان', initial: 'س', color: 'bg-amber-50 text-amber-600' },
-    { name: 'بانک آینده', initial: 'آ', color: 'bg-sky-50 text-sky-600' },
+    { id: 1, name: 'بانک ملت', initial: 'م', color: 'bg-red-50 text-red-600' },
+    { id: 2, name: 'بانک صادرات ایران', initial: 'ص', color: 'bg-blue-50 text-blue-600' },
+    { id: 3, name: 'بانک ملی ایران', initial: 'ملی', color: 'bg-emerald-50 text-emerald-600' },
+    { id: 4, name: 'بانک پارسیان', initial: 'پ', color: 'bg-purple-50 text-purple-600' },
+    { id: 5, name: 'بانک سامان', initial: 'س', color: 'bg-amber-50 text-amber-600' },
+    { id: 6, name: 'بانک آینده', initial: 'آ', color: 'bg-sky-50 text-sky-600' },
   ],
 
   counterTargets: {
@@ -59,8 +59,8 @@ function siteApp() {
         loan_plan_id: null,
         loan_amount: null,
         sale_price: null,
-        interest_rate: null,
         installment_count: null,
+        repayment_method: null,
       },
     },
 
@@ -75,7 +75,13 @@ function siteApp() {
     phoneListings: STATIC_DATA.phoneListings,
     steps: STATIC_DATA.steps,
     whyUs: STATIC_DATA.whyUs,
-    banks: STATIC_DATA.banks,
+    // banks loaded from API
+    banksList: [],
+    bankPlans: {},
+
+    // Locations cache
+    provinces: [],
+    cities: [],
 
     // ==================== Lifecycle ====================
     init() {
@@ -83,6 +89,9 @@ function siteApp() {
       this.checkAuthentication();
       this.animateCounters();
       this.fetchLatestListings();
+      // pre-load provinces and banks (cached in localStorage)
+      this.loadProvinces();
+      this.loadBanks();
     },
 
     // ==================== Auth ====================
@@ -185,6 +194,119 @@ function siteApp() {
     openAdModal() {
       if (!this.isAuthenticated) return this.navigation.login();
       this.isAdModalOpen = true;
+      // ensure provinces loaded when opening modal
+      this.loadProvinces();
+    },
+
+    async loadBanks() {
+      const cacheKey = 'app:banks_v1';
+      const cached = this._getCached(cacheKey);
+      if (cached) {
+        this.banksList = cached.banks || [];
+        this.bankPlans = cached.bank_plans || {};
+        return;
+      }
+
+      try {
+        const { data } = await axios.get('/api/v1/banks', { headers: { Accept: 'application/json' } });
+        this.banksList = Array.isArray(data.banks) ? data.banks : [];
+        this.bankPlans = data.bank_plans || {};
+        this._setCached(cacheKey, { banks: this.banksList, bank_plans: this.bankPlans });
+      } catch (err) {
+        console.error('Failed to load banks', err);
+        this.banksList = [];
+        this.bankPlans = {};
+      }
+    },
+
+    // when bank select changes, reset selected loan plan
+    onBankChange(bankId) {
+      this.adForm.loan_offer.loan_plan_id = null;
+      // preload plans for bank if not present
+      // bankPlans keys are bank codes (ids)
+    },
+
+    get plansForSelectedBank() {
+      const bankId = this.adForm.loan_offer.bank_id;
+      if (!bankId) return [];
+      const plans = Array.isArray(this.bankPlans?.[bankId]) ? this.bankPlans[bankId] : [];
+      return plans;
+    },
+
+    // compute price per million toman (inputs entered in millions)
+    computePricePerMillion() {
+      const loanMillions = Number(this.adForm.loan_offer.loan_amount) || 0;
+      const priceMillions = Number(this.adForm.loan_offer.sale_price) || 0;
+      if (loanMillions <= 0) return 0;
+      const pricePerMillionToman = (priceMillions * 1000000) / loanMillions;
+      return Math.round(pricePerMillionToman);
+    },
+
+    // ==================== Locations (provinces/cities) ====================
+    _getCached(key, maxAgeMs = 24 * 60 * 60 * 1000) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.ts || !parsed.data) return null;
+        if (Date.now() - parsed.ts > maxAgeMs) return null;
+        return parsed.data;
+      } catch (e) {
+        return null;
+      }
+    },
+
+    _setCached(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+      } catch (e) {
+        // ignore storage errors
+      }
+    },
+
+    async loadProvinces() {
+      const cacheKey = 'app:provinces_v1';
+      const cached = this._getCached(cacheKey);
+      if (cached) {
+        this.provinces = cached;
+        return cached;
+      }
+
+      try {
+        const { data } = await axios.get('/api/v1/locations/provinces', { headers: { Accept: 'application/json' } });
+        const list = data?.data ?? data ?? [];
+        this.provinces = list;
+        this._setCached(cacheKey, list);
+        return list;
+      } catch (err) {
+        console.error('Failed to load provinces', err);
+        this.provinces = [];
+        return [];
+      }
+    },
+
+    async fetchCitiesForProvince(provinceId) {
+      this.cities = [];
+      if (!provinceId) return;
+
+      const cacheKey = `app:cities_v1:${provinceId}`;
+      const cached = this._getCached(cacheKey);
+      if (cached) {
+        this.cities = cached;
+        return cached;
+      }
+
+      try {
+        const { data } = await axios.get(`/api/v1/locations/provinces/${provinceId}/cities`, { headers: { Accept: 'application/json' } });
+        const list = data?.data ?? data ?? [];
+        this.cities = list;
+        this._setCached(cacheKey, list);
+        return list;
+      } catch (err) {
+        console.error('Failed to load cities for province', provinceId, err);
+        this.cities = [];
+        return [];
+      }
     },
 
     async submitAd() {
@@ -194,7 +316,35 @@ function siteApp() {
         return;
       }
 
+      // require bank, plan, loan amount and sale price
+      if (!this.adForm.loan_offer.bank_id || !this.adForm.loan_offer.loan_plan_id) {
+        alert('لطفاً بانک و طرح را انتخاب کنید');
+        return;
+      }
+
+      if (!this.adForm.loan_offer.loan_amount || !this.adForm.loan_offer.sale_price) {
+        alert('لطفاً میزان امتیاز و قیمت درخواستی را وارد کنید');
+        return;
+      }
+
       try {
+        // prepare loan_offer payload enriched with plan defaults (read-only from admin)
+        let loanOfferPayload = null;
+        if (this.adForm.loan_offer && this.adForm.loan_offer.bank_id && this.adForm.loan_offer.loan_plan_id) {
+          // copy user-entered fields
+          loanOfferPayload = Object.assign({}, this.adForm.loan_offer);
+          const selectedPlan = this.plansForSelectedBank.find((p) => String(p.id) === String(this.adForm.loan_offer.loan_plan_id));
+          if (selectedPlan) {
+            // copy admin-defined plan values into payload (do not allow user override)
+            if (selectedPlan.interest_rate !== undefined) loanOfferPayload.interest_rate = selectedPlan.interest_rate;
+            if (selectedPlan.installment_count !== undefined) loanOfferPayload.installment_count = selectedPlan.installment_count;
+            if (selectedPlan.duration_months !== undefined) loanOfferPayload.duration_months = selectedPlan.duration_months;
+          }
+          // convert user-entered millions to full currency units before sending
+          if (loanOfferPayload.loan_amount) loanOfferPayload.loan_amount = Number(loanOfferPayload.loan_amount) * 1000000;
+          if (loanOfferPayload.sale_price) loanOfferPayload.sale_price = Number(loanOfferPayload.sale_price) * 1000000;
+        }
+
         const payload = {
           title: this.adForm.title,
           description: this.adForm.description,
@@ -202,7 +352,7 @@ function siteApp() {
           city_id: this.adForm.city_id || undefined,
           visibility: 'Public',
           priority: 0,
-          loan_offer: this.adForm.loan_offer,
+          ...(loanOfferPayload ? { loan_offer: loanOfferPayload } : {}),
         };
 
         const { data } = await axios.post('/api/advertisements', payload);

@@ -19,13 +19,25 @@ class BankPlanService
                 continue;
             }
 
-            $grouped[$plan->bank_code][] = $plan->name;
+            // Normalize plan into an object with common keys
+            $planObj = [
+                'id' => $plan->id ?? null,
+                'name' => $plan->name ?? null,
+                'interest_rate' => $plan->interest_rate ?? ($plan->interestRate ?? null),
+                'duration_months' => $plan->duration_months ?? ($plan->durationMonths ?? null),
+                'installment_count' => $plan->installment_count ?? ($plan->installmentCount ?? null),
+                'down_payment_percent' => $plan->down_payment_percent ?? ($plan->downPaymentPercent ?? null),
+                'description' => $plan->description ?? null,
+            ];
+
+            $grouped[$plan->bank_code][] = (object) array_filter($planObj, static fn ($v) => $v !== null && $v !== '');
         }
 
-        foreach ($grouped as $bankCode => $names) {
-            $grouped[$bankCode] = array_values(array_unique($names));
+        // Remove empty groups
+        foreach ($grouped as $bankCode => $items) {
+            if (empty($items)) unset($grouped[$bankCode]);
         }
 
-        return array_filter($grouped, static fn (array $names) => count($names) > 0);
+        return $grouped;
     }
 }

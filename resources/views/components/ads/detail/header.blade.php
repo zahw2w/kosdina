@@ -1,12 +1,8 @@
 <header class="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-100">
     <div class="max-w-[1180px] mx-auto px-5 h-[76px] flex items-center justify-between">
-        <a href="/" class="flex items-center gap-2 shrink-0">
+        <a href="/" class="flex items-center gap-3 shrink-0">
+            <img src="{{ asset('cdn/logo.svg') }}" alt="لوگو مستر وام" class="site-logo rounded-2xl border border-teal-100 bg-white/90 shadow-sm" />
             <span class="text-[19px] font-extrabold text-ink-900">مستر وام</span>
-            <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
-                <rect x="1" y="1" width="32" height="32" rx="9" fill="#0f9c8c"/>
-                <path d="M9 22V12l8-4 8 4v10" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M9 22h16" stroke="white" stroke-width="2" stroke-linecap="round"/>
-            </svg>
         </a>
 
         <nav class="hidden lg:flex items-center gap-8 text-[14.5px] text-ink-800 font-medium">

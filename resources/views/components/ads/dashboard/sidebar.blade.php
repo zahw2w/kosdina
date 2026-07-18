@@ -1,9 +1,9 @@
 <div x-cloak x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false" class="fixed inset-0 bg-black/40 z-40 lg:hidden"></div>
 <aside class="fixed lg:static inset-y-0 right-0 w-[280px] shrink-0 bg-white border-l border-gray-100 z-50 flex flex-col transition-transform duration-300 lg:translate-x-0" :class="sidebarOpen ? 'translate-x-0' : 'translate-x-full'">
   <div class="flex items-center justify-between px-5 h-[68px] shrink-0 border-b border-gray-100">
-    <a href="/" class="flex items-center gap-2">
+    <a href="/" class="flex items-center gap-3">
+      <img src="{{ asset('cdn/logo.svg') }}" alt="لوگو مستر وام" class="site-logo rounded-2xl border border-teal-100 bg-white/90 shadow-sm" />
       <span class="text-[16.5px] font-extrabold text-ink-900">مستر وام</span>
-      <svg width="28" height="28" viewBox="0 0 34 34" fill="none"><rect x="1" y="1" width="32" height="32" rx="9" fill="#0f9c8c"/><path d="M9 22V12l8-4 8 4v10" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 22h16" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>
     </a>
     <button @click="sidebarOpen = false" class="lg:hidden p-1 text-ink-400">
       <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 18L18 6M6 6l12 12"/></svg>

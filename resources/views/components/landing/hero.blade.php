@@ -90,21 +90,56 @@
             <input x-model="adForm.title" placeholder="عنوان آگهی" class="w-full border rounded p-2" />
             <textarea x-model="adForm.description" placeholder="توضیحات" class="w-full border rounded p-2 h-28"></textarea>
             <div class="grid grid-cols-2 gap-2">
-                <select x-model="adForm.province_id" class="border rounded p-2">
+                <select x-model="adForm.province_id" @change="fetchCitiesForProvince(adForm.province_id)" class="border rounded p-2">
                     <option value="">انتخاب استان (اختیاری)</option>
-                    <template x-for="p in phoneListings" :key="p.id">
-                        <!-- placeholder: replace with real provinces if available -->
+                    <template x-for="p in provinces" :key="p.id">
                         <option :value="p.id" x-text="p.title"></option>
                     </template>
                 </select>
                 <select x-model="adForm.city_id" class="border rounded p-2">
                     <option value="">انتخاب شهر (اختیاری)</option>
+                    <template x-for="c in cities" :key="c.id">
+                        <option :value="c.id" x-text="c.title"></option>
+                    </template>
                 </select>
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2">
                 <input x-model="adForm.loan_offer.loan_amount" placeholder="مبلغ وام" class="border rounded p-2" />
                 <input x-model="adForm.loan_offer.sale_price" placeholder="قیمت" class="border rounded p-2" />
-                <input x-model="adForm.loan_offer.interest_rate" placeholder="سود (%)" class="border rounded p-2" />
+            </div>
+            <div class="grid grid-cols-2 gap-2 mt-2">
+                <select x-model="adForm.loan_offer.bank_id" @change="onBankChange(adForm.loan_offer.bank_id)" class="border rounded p-2">
+                    <option value="">انتخاب بانک (الزامی)</option>
+                    <template x-for="b in banksList" :key="b.id">
+                        <option :value="b.id" x-text="b.name"></option>
+                    </template>
+                </select>
+
+                <select x-model="adForm.loan_offer.loan_plan_id" class="border rounded p-2">
+                    <option value="">انتخاب طرح (الزامی)</option>
+                    <template x-for="p in plansForSelectedBank" :key="p.id">
+                        <option :value="p.id" x-text="p.name"></option>
+                    </template>
+                </select>
+            </div>
+
+            <div class="mt-2">
+                <p class="text-sm text-ink-600">قیمت هر میلیون امتیاز: <span class="font-bold" x-text="formatToman(computePricePerMillion()) + ' تومان'"></span></p>
+            </div>
+
+            <div class="mt-3 p-3 bg-gray-50 rounded">
+                <p class="text-sm font-semibold">جزئیات طرح انتخاب‌شده (غیرقابل‌ویرایش)</p>
+                <template x-if="adForm.loan_offer.loan_plan_id">
+                    <div class="mt-2 text-sm text-ink-700">
+                        <p>نرخ سود: <span x-text="(plansForSelectedBank.find(p=>p.id==adForm.loan_offer.loan_plan_id)?.interest_rate ?? '—') + '%' "></span></p>
+                        <p>مدت بازپرداخت: <span x-text="plansForSelectedBank.find(p=>p.id==adForm.loan_offer.loan_plan_id)?.duration_months ?? '—' "></span> ماه</p>
+                        <p>تعداد اقساط: <span x-text="plansForSelectedBank.find(p=>p.id==adForm.loan_offer.loan_plan_id)?.installment_count ?? '—' "></span></p>
+                        <p class="mt-1">توضیحات: <span x-text="plansForSelectedBank.find(p=>p.id==adForm.loan_offer.loan_plan_id)?.description ?? '—' "></span></p>
+                    </div>
+                </template>
+                <template x-if="!adForm.loan_offer.loan_plan_id">
+                    <p class="mt-2 text-sm text-ink-500">طرحی انتخاب نشده است.</p>
+                </template>
             </div>
             <div class="flex items-center justify-end gap-2 mt-4">
                 <button @click="isAdModalOpen = false" class="px-4 py-2 rounded border">لغو</button>

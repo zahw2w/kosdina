@@ -26,6 +26,12 @@ body { font-family: 'Vazirmatn', sans-serif; }
 }
 .btn-shine:hover::after { transform: translateX(120%); }
 
+.site-logo {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
 .skeleton {
   background: linear-gradient(90deg, #eef4f3 25%, #f7fbfa 37%, #eef4f3 63%);
   background-size: 400px 100%;
