@@ -1,0 +1,114 @@
+<?php
+
+namespace Modules\Advertisements\Tests\Feature;
+
+use App\Models\City;
+use App\Models\Province;
+use App\Models\User;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class AdvertisementCreateTest extends TestCase
+{
+    public function test_create_advertisement(): void
+    {
+        $this->withoutMiddleware();
+
+        if (! Schema::hasTable('provinces') || ! Schema::hasTable('cities')) {
+            $this->markTestSkipped('Location tables are not available in this test environment.');
+        }
+
+        $province = Province::query()->create([
+            'name' => 'Test Province',
+            'name_en' => 'Test Province',
+            'slug' => 'test-province',
+        ]);
+        $city = City::query()->create([
+            'province_id' => $province->id,
+            'name' => 'Test City',
+            'name_en' => 'Test City',
+            'slug' => 'test-city',
+            'is_capital' => false,
+        ]);
+
+        $user = User::factory()->create();
+
+        $payload = [
+            'title' => 'Test Ad',
+            'description' => 'Detailed description',
+            'province_id' => $province->id,
+            'city_id' => $city->id,
+            // satisfy legacy/alternate schemas used in test DB
+            'loan_product_id' => 1,
+            'visibility' => 'Public',
+            'priority' => 0,
+            'loan_offer' => [
+                'bank_id' => 1,
+                'loan_plan_id' => 1,
+                'loan_type_id' => 1,
+                'loan_amount' => 10000,
+                'sale_price' => 9000,
+                'interest_rate' => 5,
+                'installment_count' => 12,
+                'monthly_installment' => 800,
+            ],
+        ];
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/advertisements', $payload);
+
+        $response->assertStatus(200)->assertJson(['success' => true]);
+    }
+
+    public function test_create_advertisement_rejects_city_from_other_province(): void
+    {
+        $this->withoutMiddleware();
+
+        if (! Schema::hasTable('provinces') || ! Schema::hasTable('cities')) {
+            $this->markTestSkipped('Location tables are not available in this test environment.');
+        }
+
+        $province = Province::query()->create([
+            'name' => 'Province A',
+            'name_en' => 'Province A',
+            'slug' => 'province-a',
+        ]);
+        $otherProvince = Province::query()->create([
+            'name' => 'Province B',
+            'name_en' => 'Province B',
+            'slug' => 'province-b',
+        ]);
+        $city = City::query()->create([
+            'province_id' => $otherProvince->id,
+            'name' => 'Other City',
+            'name_en' => 'Other City',
+            'slug' => 'other-city',
+            'is_capital' => false,
+        ]);
+
+        $user = User::factory()->create();
+
+        $payload = [
+            'title' => 'Invalid Location Ad',
+            'description' => 'This should fail',
+            'province_id' => $province->id,
+            'city_id' => $city->id,
+            'visibility' => 'Public',
+            'priority' => 0,
+            'loan_offer' => [
+                'bank_id' => 1,
+                'loan_plan_id' => 1,
+                'loan_type_id' => 1,
+                'loan_amount' => 10000,
+                'sale_price' => 9000,
+                'interest_rate' => 5,
+                'installment_count' => 12,
+                'monthly_installment' => 800,
+            ],
+        ];
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/advertisements', $payload);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['city_id']);
+    }
+}
