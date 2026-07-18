@@ -3,6 +3,7 @@
 namespace Modules\Chat\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
+use Modules\Chat\Http\Requests\AddChatMessageAttachmentRequest;
 use Modules\Shared\Base\BaseController;
 use Modules\Chat\Requests\CreateChatRoomRequest;
 use Modules\Chat\Requests\SendChatMessageRequest;
@@ -56,7 +57,13 @@ class ChatController extends BaseController
 
     public function sendMessage(SendChatMessageRequest $request, $room): JsonResponse
     {
-        $message = $this->chatService->sendMessage(request()->user()->id, $room, $request->validated());
+        $data = $request->validated();
+
+        if ($request->hasFile('attachment')) {
+            $data['attachments'] = [$request->file('attachment')];
+        }
+
+        $message = $this->chatService->sendMessage(request()->user()->id, $room, $data);
 
         return response()->json([
             'success' => true,
@@ -76,8 +83,45 @@ class ChatController extends BaseController
         ]);
     }
 
-    public function addAttachment($message): JsonResponse
+    public function indexArchivedRooms(): JsonResponse
     {
-        return response()->json(['success' => true, 'message' => 'Attachment support endpoint placeholder.']);
+        return response()->json([
+            'success' => true,
+            'data' => $this->chatService->listArchivedRooms(request()->user()->id),
+            'message' => 'Archived chat rooms loaded successfully.',
+        ]);
+    }
+
+    public function archiveRoom($room): JsonResponse
+    {
+        $roomObject = $this->chatService->archiveRoom($room, request()->user()->id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $roomObject,
+            'message' => 'Chat room archived successfully.',
+        ]);
+    }
+
+    public function restoreRoom($room): JsonResponse
+    {
+        $roomObject = $this->chatService->restoreRoom($room, request()->user()->id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $roomObject,
+            'message' => 'Chat room restored successfully.',
+        ]);
+    }
+
+    public function addAttachment(AddChatMessageAttachmentRequest $request, $message): JsonResponse
+    {
+        $attachment = $this->chatService->addAttachment($message, request()->user()->id, $request->validated());
+
+        return response()->json([
+            'success' => true,
+            'data' => $attachment,
+            'message' => 'Attachment uploaded successfully.',
+        ], 201);
     }
 }

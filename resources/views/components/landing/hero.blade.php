@@ -90,22 +90,38 @@
             <input x-model="adForm.title" placeholder="عنوان آگهی" class="w-full border rounded p-2" />
             <textarea x-model="adForm.description" placeholder="توضیحات" class="w-full border rounded p-2 h-28"></textarea>
             <div class="grid grid-cols-2 gap-2">
-                <select x-model="adForm.province_id" @change="fetchCitiesForProvince(adForm.province_id)" class="border rounded p-2">
-                    <option value="">انتخاب استان (اختیاری)</option>
+                <select x-model="adForm.province_id" @change="fetchCitiesForProvince(adForm.province_id)" class="border rounded p-2 text-black bg-white placeholder-black">
+                    <option value="" class="text-black">انتخاب استان (اختیاری)</option>
                     <template x-for="p in provinces" :key="p.id">
-                        <option :value="p.id" x-text="p.title"></option>
+                        <option class="text-black" :value="p.id" x-text="p.name"></option>
                     </template>
                 </select>
-                <select x-model="adForm.city_id" class="border rounded p-2">
-                    <option value="">انتخاب شهر (اختیاری)</option>
+                <select x-model="adForm.city_id" class="border rounded p-2 text-black bg-white placeholder-black">
+                    <option value="" class="text-black">انتخاب شهر (اختیاری)</option>
                     <template x-for="c in cities" :key="c.id">
-                        <option :value="c.id" x-text="c.title"></option>
+                        <option class="text-black" :value="c.id" x-text="c.name"></option>
                     </template>
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-2">
-                <input x-model="adForm.loan_offer.loan_amount" placeholder="مبلغ وام" class="border rounded p-2" />
-                <input x-model="adForm.loan_offer.sale_price" placeholder="قیمت" class="border rounded p-2" />
+                <input
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9,]*"
+                    :value="formatMoneyInput(adForm.loan_offer.loan_amount)"
+                    @input="adForm.loan_offer.loan_amount = formatMoneyInput($event.target.value)"
+                    placeholder="مبلغ وام"
+                    class="border rounded p-2"
+                />
+                <input
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9,]*"
+                    :value="formatMoneyInput(adForm.loan_offer.sale_price)"
+                    @input="adForm.loan_offer.sale_price = formatMoneyInput($event.target.value)"
+                    placeholder="قیمت"
+                    class="border rounded p-2"
+                />
             </div>
             <div class="grid grid-cols-2 gap-2 mt-2">
                 <select x-model="adForm.loan_offer.bank_id" @change="onBankChange(adForm.loan_offer.bank_id)" class="border rounded p-2">

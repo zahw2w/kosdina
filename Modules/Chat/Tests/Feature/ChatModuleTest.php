@@ -3,12 +3,16 @@
 namespace Modules\Chat\Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use Modules\Chat\Models\ChatRoom;
 use Modules\Chat\Models\ChatMessage;
 
 class ChatModuleTest extends TestCase
 {
+    use RefreshDatabase;
 
     public function test_authenticated_user_can_create_chat_room()
     {
@@ -139,8 +143,10 @@ class ChatModuleTest extends TestCase
         $response->assertJsonFragment(['id' => $room->id]);
     }
 
-    public function test_authenticated_user_can_add_message_attachment_placeholder()
+    public function test_authenticated_user_can_send_message_with_attachment()
     {
+        Storage::fake(config('chat.attachment_disk'));
+
         $user = User::factory()->create();
         $room = ChatRoom::create([
             'uuid' => (string) \Illuminate\Support\Str::uuid(),
@@ -150,20 +156,21 @@ class ChatModuleTest extends TestCase
             'created_by' => $user->id,
         ]);
 
-        $message = ChatMessage::create([
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
-            'chat_room_id' => $room->id,
-            'sender_id' => $user->id,
-            'message' => 'Attachment test',
-            'message_type' => 'text',
-            'status' => 'sent',
-            'created_by' => $user->id,
-        ]);
+        $file = UploadedFile::fake()->create('document.pdf', 100, 'application/pdf');
 
-        $response = $this->actingAs($user, 'sanctum')->postJson("/api/v1/chat/messages/{$message->id}/attachments");
+        $response = $this->actingAs($user, 'sanctum')->post(
+            "/api/v1/chat/rooms/{$room->id}/messages",
+            ['message' => 'Here is a file', 'message_type' => 'file', 'attachment' => $file],
+            ['Accept' => 'application/json']
+        );
 
-        $response->assertStatus(200);
-        $response->assertJson(['success' => true, 'message' => 'Attachment support endpoint placeholder.']);
+        $response->assertStatus(201);
+        $response->assertJson(['success' => true]);
+        $this->assertDatabaseHas('chat_messages', ['chat_room_id' => $room->id, 'sender_id' => $user->id, 'message_type' => 'file']);
+        $this->assertDatabaseHas('chat_attachments', ['created_by' => $user->id]);
+
+        $attachment = \Modules\Chat\Models\ChatAttachment::first();
+        Storage::disk(config('chat.attachment_disk'))->assertExists($attachment->file_path);
     }
 
     public function test_guest_cannot_access_chat_routes()

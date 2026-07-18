@@ -16,6 +16,7 @@ class SendChatMessageRequest extends FormRequest
         return [
             'message' => ['nullable', 'string', 'max:5000'],
             'message_type' => ['required', 'string', 'in:text,image,file,system'],
+            'attachment' => ['nullable', 'file', 'max:' . config('chat.max_attachment_size')],
         ];
     }
 }

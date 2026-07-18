@@ -89,8 +89,6 @@ function siteApp() {
       this.checkAuthentication();
       this.animateCounters();
       this.fetchLatestListings();
-      // pre-load provinces and banks (cached in localStorage)
-      this.loadProvinces();
       this.loadBanks();
     },
 
@@ -194,8 +192,11 @@ function siteApp() {
     openAdModal() {
       if (!this.isAuthenticated) return this.navigation.login();
       this.isAdModalOpen = true;
-      // ensure provinces loaded when opening modal
-      this.loadProvinces();
+      this.adForm.province_id = '';
+      this.adForm.city_id = '';
+      this.cities = [];
+      // load provinces from API when modal opens
+      this.loadProvinces(true);
     },
 
     async loadBanks() {
@@ -222,21 +223,22 @@ function siteApp() {
     // when bank select changes, reset selected loan plan
     onBankChange(bankId) {
       this.adForm.loan_offer.loan_plan_id = null;
-      // preload plans for bank if not present
-      // bankPlans keys are bank codes (ids)
     },
 
     get plansForSelectedBank() {
       const bankId = this.adForm.loan_offer.bank_id;
       if (!bankId) return [];
-      const plans = Array.isArray(this.bankPlans?.[bankId]) ? this.bankPlans[bankId] : [];
+      // banksList items use numeric id, bankPlans keys are bank codes
+      const bank = this.banksList.find((b) => b.id === Number(bankId) || String(b.id) === String(bankId));
+      const bankKey = bank?.code ?? String(bankId);
+      const plans = Array.isArray(this.bankPlans?.[bankKey]) ? this.bankPlans[bankKey] : [];
       return plans;
     },
 
     // compute price per million toman (inputs entered in millions)
     computePricePerMillion() {
-      const loanMillions = Number(this.adForm.loan_offer.loan_amount) || 0;
-      const priceMillions = Number(this.adForm.loan_offer.sale_price) || 0;
+      const loanMillions = Number(this.normalizeMoneyValue(this.adForm.loan_offer.loan_amount)) || 0;
+      const priceMillions = Number(this.normalizeMoneyValue(this.adForm.loan_offer.sale_price)) || 0;
       if (loanMillions <= 0) return 0;
       const pricePerMillionToman = (priceMillions * 1000000) / loanMillions;
       return Math.round(pricePerMillionToman);
@@ -264,10 +266,10 @@ function siteApp() {
       }
     },
 
-    async loadProvinces() {
+    async loadProvinces(force = false) {
       const cacheKey = 'app:provinces_v1';
       const cached = this._getCached(cacheKey);
-      if (cached) {
+      if (cached && !force) {
         this.provinces = cached;
         return cached;
       }
@@ -285,13 +287,14 @@ function siteApp() {
       }
     },
 
-    async fetchCitiesForProvince(provinceId) {
+    async fetchCitiesForProvince(provinceId, force = false) {
       this.cities = [];
+      this.adForm.city_id = '';
       if (!provinceId) return;
 
       const cacheKey = `app:cities_v1:${provinceId}`;
       const cached = this._getCached(cacheKey);
-      if (cached) {
+      if (cached && !force) {
         this.cities = cached;
         return cached;
       }
@@ -331,25 +334,41 @@ function siteApp() {
         // prepare loan_offer payload enriched with plan defaults (read-only from admin)
         let loanOfferPayload = null;
         if (this.adForm.loan_offer && this.adForm.loan_offer.bank_id && this.adForm.loan_offer.loan_plan_id) {
-          // copy user-entered fields
-          loanOfferPayload = Object.assign({}, this.adForm.loan_offer);
           const selectedPlan = this.plansForSelectedBank.find((p) => String(p.id) === String(this.adForm.loan_offer.loan_plan_id));
-          if (selectedPlan) {
-            // copy admin-defined plan values into payload (do not allow user override)
-            if (selectedPlan.interest_rate !== undefined) loanOfferPayload.interest_rate = selectedPlan.interest_rate;
-            if (selectedPlan.installment_count !== undefined) loanOfferPayload.installment_count = selectedPlan.installment_count;
-            if (selectedPlan.duration_months !== undefined) loanOfferPayload.duration_months = selectedPlan.duration_months;
+          const bankId = Number(this.adForm.loan_offer.bank_id);
+          const planId = Number(this.adForm.loan_offer.loan_plan_id);
+          const loanAmountMillions = Number(this.normalizeMoneyValue(this.adForm.loan_offer.loan_amount)) || 0;
+          const salePriceMillions = Number(this.normalizeMoneyValue(this.adForm.loan_offer.sale_price)) || 0;
+          const salePriceFull = salePriceMillions * 1000000;
+          const installmentCount = selectedPlan?.installment_count ?? (Number(this.adForm.loan_offer.installment_count) || 0);
+          const durationMonths = selectedPlan?.duration_months ?? (Number(this.adForm.loan_offer.duration_months) || 0);
+          const interestRate = selectedPlan?.interest_rate ?? this.adForm.loan_offer.interest_rate;
+
+          loanOfferPayload = {
+            ...this.adForm.loan_offer,
+            bank_id: bankId,
+            loan_plan_id: planId,
+            loan_amount: String(loanAmountMillions * 1000000),
+            sale_price: String(salePriceFull),
+            loan_type_id: Number(selectedPlan?.loan_type_id ?? 1),
+            duration_months: Number(durationMonths),
+            installment_count: Number(installmentCount),
+          };
+
+          if (interestRate !== undefined && interestRate !== null) {
+            loanOfferPayload.interest_rate = String(interestRate);
           }
-          // convert user-entered millions to full currency units before sending
-          if (loanOfferPayload.loan_amount) loanOfferPayload.loan_amount = Number(loanOfferPayload.loan_amount) * 1000000;
-          if (loanOfferPayload.sale_price) loanOfferPayload.sale_price = Number(loanOfferPayload.sale_price) * 1000000;
+
+          if (installmentCount > 0 && salePriceFull > 0) {
+            loanOfferPayload.monthly_installment = String(Math.round(salePriceFull / installmentCount));
+          }
         }
 
         const payload = {
           title: this.adForm.title,
           description: this.adForm.description,
-          province_id: this.adForm.province_id || undefined,
-          city_id: this.adForm.city_id || undefined,
+          province_id: this.adForm.province_id ? Number(this.adForm.province_id) : undefined,
+          city_id: this.adForm.city_id ? Number(this.adForm.city_id) : undefined,
           visibility: 'Public',
           priority: 0,
           ...(loanOfferPayload ? { loan_offer: loanOfferPayload } : {}),
@@ -390,6 +409,17 @@ function siteApp() {
     goToDashboard() { return this.navigation.dashboard(); },
 
     // ==================== Utils ====================
+    normalizeMoneyValue(value) {
+      if (value === null || value === undefined) return '';
+      return String(value).replace(/[^0-9]/g, '');
+    },
+
+    formatMoneyInput(value) {
+      const digits = this.normalizeMoneyValue(value);
+      if (digits === '') return '';
+      return Number(digits).toLocaleString('en-US');
+    },
+
     formatToman(n) {
       return Number(n).toLocaleString('en-US');
     },

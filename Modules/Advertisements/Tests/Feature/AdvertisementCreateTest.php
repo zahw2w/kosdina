@@ -6,6 +6,10 @@ use App\Models\City;
 use App\Models\Province;
 use App\Models\User;
 use Illuminate\Support\Facades\Schema;
+use Modules\Advertisements\Models\LoanOffer;
+use Modules\Banks\Models\Bank;
+use Modules\Banks\Models\BankLoanProduct;
+use Modules\Banks\Models\LoanProduct;
 use Tests\TestCase;
 
 class AdvertisementCreateTest extends TestCase
@@ -57,6 +61,103 @@ class AdvertisementCreateTest extends TestCase
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/advertisements', $payload);
 
         $response->assertStatus(200)->assertJson(['success' => true]);
+    }
+
+    public function test_create_advertisement_ignores_manual_interest_rate_override(): void
+    {
+        $this->withoutMiddleware();
+
+        if (! Schema::hasTable('provinces') || ! Schema::hasTable('cities')) {
+            $this->markTestSkipped('Location tables are not available in this test environment.');
+        }
+
+        $province = Province::query()->create([
+            'name' => 'Test Province',
+            'name_en' => 'Test Province',
+            'slug' => 'test-province',
+        ]);
+        $city = City::query()->create([
+            'province_id' => $province->id,
+            'name' => 'Test City',
+            'name_en' => 'Test City',
+            'slug' => 'test-city',
+            'is_capital' => false,
+        ]);
+
+        $user = User::factory()->create();
+
+        $planInterest = 12.5;
+        if (Schema::hasTable('bank_loan_products')) {
+            $bank = Bank::query()->create(['name' => 'Test Bank', 'code' => 'TB', 'status' => 'active']);
+            $loanProduct = LoanProduct::query()->create([
+                'bank_id' => $bank->id,
+                'name' => 'Test Loan Product',
+                'slug' => 'test-loan-product',
+                'description' => 'Test product',
+                'currency' => 'IRR',
+                'min_amount' => 1000000,
+                'max_amount' => 100000000,
+                'interest_rate' => $planInterest,
+                'duration_months' => 12,
+                'status' => 'active',
+                'is_public' => true,
+            ]);
+            $plan = BankLoanProduct::query()->create([
+                'bank_id' => $bank->id,
+                'loan_product_id' => $loanProduct->id,
+                'name' => 'Test Plan',
+                'duration_months' => 12,
+                'installment_count' => 12,
+                'interest_rate' => $planInterest,
+                'down_payment_percent' => 0,
+                'status' => 'active',
+            ]);
+        } else {
+            $bank = Bank::query()->create(['name' => 'Test Bank', 'code' => 'TB', 'status' => 'active']);
+            $plan = LoanProduct::query()->create([
+                'bank_id' => $bank->id,
+                'name' => 'Test Plan',
+                'slug' => 'test-plan',
+                'description' => 'Test plan',
+                'currency' => 'IRR',
+                'min_amount' => 1000000,
+                'max_amount' => 100000000,
+                'interest_rate' => $planInterest,
+                'duration_months' => 12,
+                'status' => 'active',
+                'is_public' => true,
+            ]);
+        }
+
+        $payload = [
+            'title' => 'Test Ad',
+            'description' => 'Detailed description',
+            'province_id' => $province->id,
+            'city_id' => $city->id,
+            'loan_product_id' => $plan->loan_product_id ?? $plan->id,
+            'visibility' => 'Public',
+            'priority' => 0,
+            'loan_offer' => [
+                'bank_id' => $bank->id,
+                'loan_plan_id' => $plan->id,
+                'loan_type_id' => 1,
+                'loan_amount' => 10000,
+                'sale_price' => 9000,
+                'interest_rate' => 99,
+                'installment_count' => 5,
+                'monthly_installment' => 1800,
+            ],
+        ];
+
+        $response = $this->actingAs($user, 'sanctum')->postJson('/api/advertisements', $payload);
+        $response->assertStatus(200)->assertJson(['success' => true]);
+
+        $adId = data_get($response->json('data'), 'advertisement.id');
+        $this->assertDatabaseHas('loan_offers', [
+            'advertisement_id' => $adId,
+            'interest_rate' => $planInterest,
+            'installment_count' => 12,
+        ]);
     }
 
     public function test_create_advertisement_rejects_city_from_other_province(): void

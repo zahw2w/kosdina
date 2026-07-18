@@ -41,11 +41,30 @@ class ChatRoomRepository implements ChatRoomRepositoryInterface
         return $this->model->query()->where('uuid', $uuid)->first($columns);
     }
 
+    public function findWithRelations(int|string $id, array $columns = ['*']): ?object
+    {
+        return $this->model->query()
+            ->with(['participants.user', 'messages.sender', 'messages.attachments'])
+            ->find($id, $columns);
+    }
+
     public function getForUser(int|string $userId, array $columns = ['*']): array
     {
         return $this->model->query()
             ->whereHas('participants', fn ($query) => $query->where('user_id', $userId))
             ->with(['participants.user', 'messages' => fn ($query) => $query->latest()->limit(1)])
+            ->orderByDesc('updated_at')
+            ->get($columns)
+            ->all();
+    }
+
+    public function getArchivedForUser(int|string $userId, array $columns = ['*']): array
+    {
+        return $this->model->query()
+            ->where('status', 'archived')
+            ->whereHas('participants', fn ($query) => $query->where('user_id', $userId))
+            ->with(['participants.user', 'messages' => fn ($query) => $query->latest()->limit(1)])
+            ->orderByDesc('updated_at')
             ->get($columns)
             ->all();
     }

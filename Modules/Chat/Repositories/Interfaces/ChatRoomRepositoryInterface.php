@@ -8,6 +8,8 @@ interface ChatRoomRepositoryInterface
 
     public function find(int|string $id, array $columns = ['*']): ?object;
 
+    public function findWithRelations(int|string $id, array $columns = ['*']): ?object;
+
     public function create(array $data): object;
 
     public function update(int|string $id, array $data): bool;
@@ -17,4 +19,6 @@ interface ChatRoomRepositoryInterface
     public function findByUuid(string $uuid, array $columns = ['*']): ?object;
 
     public function getForUser(int|string $userId): array;
+
+    public function getArchivedForUser(int|string $userId): array;
 }

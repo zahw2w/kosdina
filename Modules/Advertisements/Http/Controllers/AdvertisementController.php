@@ -4,6 +4,7 @@ namespace Modules\Advertisements\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Modules\Advertisements\Actions\ArchiveAdvertisementAction;
 use Modules\Advertisements\Actions\CreateAdvertisementAction;
 use Modules\Advertisements\Actions\DeleteAdvertisementAction;
@@ -17,6 +18,8 @@ use Modules\Advertisements\DTO\LoanOfferDTO;
 use Modules\Advertisements\Http\Requests\StoreAdvertisementRequest;
 use Modules\Advertisements\Http\Requests\SubmitAdvertisementRequest;
 use Modules\Advertisements\Http\Requests\UpdateAdvertisementRequest;
+use Modules\Banks\Models\BankLoanProduct;
+use Modules\Banks\Models\LoanProduct;
 use Modules\Shared\Base\BaseController;
 
 class AdvertisementController extends BaseController
@@ -39,27 +42,26 @@ class AdvertisementController extends BaseController
 
     public function store(StoreAdvertisementRequest $request): JsonResponse
     {
-        $dto = new AdvertisementDTO(
-            title: $request->input('title'),
-            description: $request->input('description'),
-            shortDescription: $request->input('short_description'),
-            provinceId: $request->input('province_id'),
-            cityId: $request->input('city_id'),
-            status: 'Draft',
-            visibility: $request->input('visibility', 'Public'),
-            priority: (int) $request->input('priority', 0),
-            userId: $request->user()?->id,
-            loanProductId: $request->input('loan_product_id'),
-            loanOffer: $request->filled('loan_offer') ? new LoanOfferDTO(
+        $loanOffer = null;
+        if ($request->filled('loan_offer')) {
+            $planData = $this->resolveLoanOfferPlanData((int) $request->input('loan_offer.loan_plan_id'));
+
+            $installmentCount = $planData['installment_count'] ?? (int) $request->input('loan_offer.installment_count');
+            $salePrice = (float) $request->input('loan_offer.sale_price');
+            $monthlyInstallment = $salePrice > 0 && $installmentCount > 0
+                ? round($salePrice / $installmentCount)
+                : (float) $request->input('loan_offer.monthly_installment');
+
+            $loanOffer = new LoanOfferDTO(
                 bankId: $request->input('loan_offer.bank_id'),
                 loanPlanId: $request->input('loan_offer.loan_plan_id'),
                 branchId: $request->input('loan_offer.branch_id'),
                 loanTypeId: $request->input('loan_offer.loan_type_id'),
                 loanAmount: (float) $request->input('loan_offer.loan_amount'),
-                salePrice: (float) $request->input('loan_offer.sale_price'),
-                interestRate: (float) $request->input('loan_offer.interest_rate'),
-                installmentCount: (int) $request->input('loan_offer.installment_count'),
-                monthlyInstallment: (float) $request->input('loan_offer.monthly_installment'),
+                salePrice: $salePrice,
+                interestRate: $planData['interest_rate'] ?? null,
+                installmentCount: $installmentCount,
+                monthlyInstallment: $monthlyInstallment,
                 totalRepayment: (float) $request->input('loan_offer.total_repayment'),
                 remainingInstallments: (int) $request->input('loan_offer.remaining_installments'),
                 guarantorRequired: (bool) $request->input('loan_offer.guarantor_required', false),
@@ -75,12 +77,57 @@ class AdvertisementController extends BaseController
                 contractReady: (bool) $request->input('loan_offer.contract_ready', false),
                 isOnline: (bool) $request->input('loan_offer.is_online', true),
                 isInPerson: (bool) $request->input('loan_offer.is_in_person', true),
-            ) : null,
+            );
+        }
+
+        $dto = new AdvertisementDTO(
+            title: $request->input('title'),
+            description: $request->input('description'),
+            shortDescription: $request->input('short_description'),
+            provinceId: $request->input('province_id'),
+            cityId: $request->input('city_id'),
+            status: 'Draft',
+            visibility: $request->input('visibility', 'Public'),
+            priority: (int) $request->input('priority', 0),
+            userId: $request->user()?->id,
+            loanProductId: $request->input('loan_product_id'),
+            loanOffer: $loanOffer,
         );
 
         $result = $this->createAdvertisementAction->execute($dto);
 
         return response()->json(['success' => true, 'data' => $result, 'message' => 'Advertisement created successfully.']);
+    }
+
+    protected function resolveLoanOfferPlanData(int $loanPlanId): array
+    {
+        if (! $loanPlanId) {
+            return [];
+        }
+
+        if (
+            Schema::hasTable('bank_loan_products') &&
+            $plan = BankLoanProduct::query()->find($loanPlanId)
+        ) {
+            return [
+                'interest_rate' => $plan->interest_rate,
+                'installment_count' => $plan->installment_count,
+                'duration_months' => $plan->duration_months,
+            ];
+        }
+
+        if (
+            Schema::hasTable('loan_products') &&
+            $plan = LoanProduct::query()->find($loanPlanId)
+        ) {
+            return [
+                'interest_rate' => $plan->interest_rate,
+                'installment_count' => $plan->installment_count,
+                'duration_months' => $plan->duration_months,
+            ];
+        }
+
+        return [];
     }
 
     public function show(int $id): JsonResponse
@@ -137,3 +184,4 @@ class AdvertisementController extends BaseController
         return response()->json(['success' => true, 'data' => $result, 'message' => 'Advertisement archived successfully.']);
     }
 }
+

@@ -35,5 +35,6 @@ class DatabaseSeeder extends Seeder
         $this->call(BankPlansSeeder::class);
         $this->call(AdvertisementSeeder::class);
         $this->call(RatingsSeeder::class);
+        $this->call(\Modules\Chat\Database\Seeders\ChatModuleSeeder::class);
     }
 }

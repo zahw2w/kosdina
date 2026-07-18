@@ -48,6 +48,15 @@ function dashboardApp() {
     loadingStats: true,
     loadingActivity: true,
     notificationsCount: 3,
+    currentUserId: 0,
+    chatRooms: [],
+    archivedRooms: [],
+    selectedChatRoom: null,
+    messages: [],
+    messageDraft: '',
+    attachmentFile: null,
+    loadingChatRooms: false,
+    loadingMessages: false,
 
     activeGroupId: 'dashboard',
     activeItem: 'نمای کلی',
@@ -136,6 +145,130 @@ function dashboardApp() {
         this.openGroups[key] = key === groupId;
       });
       this.sidebarOpen = false;
+
+      if (groupId === 'messages') {
+        if (item === 'گفتگوها') {
+          this.fetchChatRooms();
+        } else if (item === 'آرشیو پیام‌ها') {
+          this.fetchArchivedRooms();
+        }
+      }
+    },
+
+    async fetchChatRooms() {
+      this.loadingChatRooms = true;
+      try {
+        const { data } = await axios.get('/api/v1/chat/rooms');
+        this.chatRooms = data.data ?? data;
+      } catch (err) {
+        console.error('خطا در بارگذاری گفتگوها:', err);
+        this.chatRooms = [];
+      } finally {
+        this.loadingChatRooms = false;
+      }
+    },
+
+    async fetchArchivedRooms() {
+      this.loadingChatRooms = true;
+      try {
+        const { data } = await axios.get('/api/v1/chat/rooms/archived');
+        this.archivedRooms = data.data ?? data;
+      } catch (err) {
+        console.error('خطا در بارگذاری آرشیو گفتگوها:', err);
+        this.archivedRooms = [];
+      } finally {
+        this.loadingChatRooms = false;
+      }
+    },
+
+    async selectChatRoom(room) {
+      this.selectedChatRoom = room;
+      this.messageDraft = '';
+      await this.fetchMessages(room.id);
+    },
+
+    async fetchMessages(roomId) {
+      if (!roomId) {
+        this.messages = [];
+        return;
+      }
+      this.loadingMessages = true;
+      try {
+        const { data } = await axios.get(`/api/v1/chat/rooms/${roomId}/messages`);
+        this.messages = data.data ?? data;
+      } catch (err) {
+        console.error('خطا در دریافت پیام‌ها:', err);
+        this.messages = [];
+      } finally {
+        this.loadingMessages = false;
+      }
+    },
+
+    async sendChatMessage() {
+      if (!this.selectedChatRoom || (!this.messageDraft.trim() && !this.attachmentFile)) {
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('message', this.messageDraft.trim() || '');
+      formData.append('message_type', this.attachmentFile ? 'file' : 'text');
+
+      if (this.attachmentFile) {
+        formData.append('attachment', this.attachmentFile);
+      }
+
+      try {
+        await axios.post(`/api/v1/chat/rooms/${this.selectedChatRoom.id}/messages`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        this.messageDraft = '';
+        this.attachmentFile = null;
+        await this.fetchMessages(this.selectedChatRoom.id);
+        await this.fetchChatRooms();
+      } catch (err) {
+        console.error('خطا در ارسال پیام:', err);
+      }
+    },
+
+    async archiveSelectedRoom() {
+      if (!this.selectedChatRoom) {
+        return;
+      }
+      try {
+        await axios.post(`/api/v1/chat/rooms/${this.selectedChatRoom.id}/archive`);
+        this.selectedChatRoom = null;
+        this.messages = [];
+        await this.fetchChatRooms();
+        await this.fetchArchivedRooms();
+      } catch (err) {
+        console.error('خطا در بایگانی گفتگو:', err);
+      }
+    },
+
+    async markSelectedRoomRead() {
+      if (!this.selectedChatRoom) {
+        return;
+      }
+      try {
+        await axios.post(`/api/v1/chat/rooms/${this.selectedChatRoom.id}/mark-read`);
+      } catch (err) {
+        console.error('خطا در علامت‌گذاری به‌عنوان خوانده‌شده:', err);
+      }
+    },
+
+    handleAttachmentChange(event) {
+      this.attachmentFile = event.target.files?.[0] ?? null;
+    },
+
+    chatRoomTitle(room) {
+      return room?.name || `گفتگو #${room?.id}`;
+    },
+
+    formatRoomDate(value) {
+      if (!value) {
+        return '';
+      }
+      return new Date(value).toLocaleString('fa-IR');
     },
 
     formatToman(n) { return Number(n || 0).toLocaleString('en-US') + ' تومان'; },
@@ -166,6 +299,7 @@ function dashboardApp() {
           score: u.score ?? 0,
           walletBalance: u.wallet_balance ?? 0,
         };
+        this.currentUserId = u.id ?? u.user?.id ?? 0;
       } catch (err) {
         const status = err?.response?.status;
         if (status === 401 || status === 403) {

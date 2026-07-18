@@ -2,6 +2,7 @@
 
 namespace Modules\Chat\Services;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Modules\Chat\Interfaces\ChatServiceInterface;
 use Modules\Chat\Repositories\Interfaces\ChatAttachmentRepositoryInterface;
@@ -66,12 +67,37 @@ class ChatService implements ChatServiceInterface
 
     public function getRoom(int|string $roomId): ?object
     {
-        return $this->roomRepository->find($roomId);
+        return $this->roomRepository->findWithRelations($roomId);
     }
 
     public function listMessages(int|string $roomId): array
     {
         return $this->messageRepository->getByRoom($roomId);
+    }
+
+    public function listArchivedRooms(int|string $userId): array
+    {
+        return $this->roomRepository->getArchivedForUser($userId);
+    }
+
+    public function archiveRoom(int|string $roomId, int|string $userId): object
+    {
+        $this->roomRepository->update($roomId, [
+            'status' => 'archived',
+            'updated_by' => $userId,
+        ]);
+
+        return $this->roomRepository->find($roomId);
+    }
+
+    public function restoreRoom(int|string $roomId, int|string $userId): object
+    {
+        $this->roomRepository->update($roomId, [
+            'status' => 'active',
+            'updated_by' => $userId,
+        ]);
+
+        return $this->roomRepository->find($roomId);
     }
 
     public function sendMessage(int|string $senderId, int|string $roomId, array $data): object
@@ -88,6 +114,10 @@ class ChatService implements ChatServiceInterface
 
         if (! empty($data['attachments'])) {
             foreach ($data['attachments'] as $attachment) {
+                if ($attachment instanceof UploadedFile) {
+                    $attachment = $this->storeUploadedAttachment($attachment, $senderId);
+                }
+
                 $this->attachmentRepository->create([
                     'uuid' => (string) Str::uuid(),
                     'chat_message_id' => $message->id,
@@ -99,7 +129,43 @@ class ChatService implements ChatServiceInterface
             }
         }
 
-        return $message;
+        return $message->load('attachments');
+    }
+
+    public function addAttachment(int|string $messageId, int|string $userId, array $data): object
+    {
+        $message = $this->messageRepository->find($messageId);
+
+        if (! $message) {
+            throw new \RuntimeException('Message not found.');
+        }
+
+        $attachmentData = $data['attachment'];
+
+        if ($attachmentData instanceof UploadedFile) {
+            $attachmentData = $this->storeUploadedAttachment($attachmentData, $userId);
+        }
+
+        return $this->attachmentRepository->create([
+            'uuid' => (string) Str::uuid(),
+            'chat_message_id' => $message->id,
+            'file_path' => $attachmentData['file_path'],
+            'mime_type' => $attachmentData['mime_type'] ?? null,
+            'size_bytes' => $attachmentData['size_bytes'] ?? null,
+            'created_by' => $userId,
+        ]);
+    }
+
+    protected function storeUploadedAttachment(UploadedFile $file, int|string $userId): array
+    {
+        $filePath = $file->store('chat/attachments', config('chat.attachment_disk'));
+
+        return [
+            'file_path' => $filePath,
+            'mime_type' => $file->getClientMimeType(),
+            'size_bytes' => $file->getSize(),
+            'created_by' => $userId,
+        ];
     }
 
     public function markRoomRead(int|string $roomId, int|string $userId): array

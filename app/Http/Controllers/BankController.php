@@ -39,7 +39,7 @@ class BankController extends Controller
         }
 
         return Bank::query()
-            ->select('code as id', 'name')
+            ->select('id', 'code', 'name')
             ->orderBy('name')
             ->get();
     }
@@ -63,6 +63,7 @@ class BankController extends Controller
                 ->where('bank_loan_products.status', 'active')
                 ->select(
                     'bank_loan_products.id as id',
+                    'banks.id as bank_id',
                     'banks.code as bank_code',
                     'bank_loan_products.name as name',
                     'bank_loan_products.duration_months',
@@ -81,6 +82,7 @@ class BankController extends Controller
                 ->where('loan_products.is_public', true)
                 ->select(
                     'loan_products.id as id',
+                    'banks.id as bank_id',
                     'banks.code as bank_code',
                     'loan_products.name as name',
                     'loan_products.duration_months',
